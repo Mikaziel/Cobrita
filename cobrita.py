@@ -75,6 +75,7 @@ def create_game_screen(app, show_menu):
     direction = (1, 0)
     next_direction = None
     move_timer = None
+    paused = False
     snake_color: str
 
     def draw_snake():
@@ -97,6 +98,9 @@ def create_game_screen(app, show_menu):
         if key == "r":
             restart_game()
             return
+        if key == "space":
+            toggle_pause()
+            return "break"
 
         requested = DIRECTIONS.get(key)
         if move_timer is None or requested is None:
@@ -105,6 +109,14 @@ def create_game_screen(app, show_menu):
         opposite = (-direction[0], -direction[1])
         if requested != opposite:
             next_direction = requested
+
+    def schedule_move():
+        nonlocal move_timer
+        speed_level = points // POINTS_PER_SPEED_INCREASE
+        move_interval = max(
+            MIN_MOVE_INTERVAL_MS, MOVE_INTERVAL_MS - speed_level * SPEED_INCREASE_MS
+        )
+        move_timer = app.after(move_interval, move_snake)
 
     def move_snake():
         nonlocal direction, food, move_timer, points
@@ -137,14 +149,22 @@ def create_game_screen(app, show_menu):
             status.configure(text="Tabuleiro completo")
             return
 
-        speed_level = points // POINTS_PER_SPEED_INCREASE
-        move_interval = max(
-            MIN_MOVE_INTERVAL_MS, MOVE_INTERVAL_MS - speed_level * SPEED_INCREASE_MS
-        )
-        move_timer = app.after(move_interval, move_snake)
+        schedule_move()
+
+    def toggle_pause():
+        nonlocal move_timer, paused
+        if paused:
+            paused = False
+            status.configure(text="")
+            schedule_move()
+        elif move_timer is not None:
+            app.after_cancel(move_timer)
+            move_timer = None
+            paused = True
+            status.configure(text="Pausado")
 
     def restart_game():
-        nonlocal direction, food, move_timer, next_direction, points
+        nonlocal direction, food, next_direction, paused, points
         if move_timer is not None:
             app.after_cancel(move_timer)
 
@@ -153,12 +173,13 @@ def create_game_screen(app, show_menu):
         points = 0
         direction = (1, 0)
         next_direction = None
+        paused = False
         score.configure(text="0 pontos")
         status.configure(text="")
         draw_food()
         draw_snake()
         board.focus_set()
-        move_timer = app.after(MOVE_INTERVAL_MS, move_snake)
+        schedule_move()
 
     def open_game(color):
         nonlocal snake_color
@@ -167,10 +188,11 @@ def create_game_screen(app, show_menu):
         restart_game()
 
     def go_back():
-        nonlocal move_timer
+        nonlocal move_timer, paused
         if move_timer is not None:
             app.after_cancel(move_timer)
             move_timer = None
+        paused = False
         game_screen.pack_forget()
         show_menu()
 
