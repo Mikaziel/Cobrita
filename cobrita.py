@@ -8,6 +8,9 @@ BOARD_CELLS = 20
 CELL_SIZE = 20
 BOARD_SIZE = BOARD_CELLS * CELL_SIZE
 MOVE_INTERVAL_MS = 150
+POINTS_PER_SPEED_INCREASE = 5
+SPEED_INCREASE_MS = 15
+MIN_MOVE_INTERVAL_MS = 60
 WINDOW_COLOR = "#17201b"
 CHARACTERS = {"Mig": "#bf8cff", "Bibia": "#ef4656"}
 DIRECTIONS = {
@@ -134,7 +137,11 @@ def create_game_screen(app, show_menu):
             status.configure(text="Tabuleiro completo")
             return
 
-        move_timer = app.after(MOVE_INTERVAL_MS, move_snake)
+        speed_level = points // POINTS_PER_SPEED_INCREASE
+        move_interval = max(
+            MIN_MOVE_INTERVAL_MS, MOVE_INTERVAL_MS - speed_level * SPEED_INCREASE_MS
+        )
+        move_timer = app.after(move_interval, move_snake)
 
     def restart_game():
         nonlocal direction, food, move_timer, next_direction, points
