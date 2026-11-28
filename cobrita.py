@@ -1,4 +1,5 @@
 import tkinter as tk
+from collections import deque
 from random import choice
 
 import customtkinter as ctk
@@ -73,7 +74,8 @@ def create_game_screen(app, show_menu):
     food = None
     points = 0
     direction = (1, 0)
-    next_direction = None
+    pending_directions = deque()
+    moving = False
     move_timer = None
     paused = False
     snake_color: str
@@ -90,7 +92,7 @@ def create_game_screen(app, show_menu):
             draw_cell(board, column, row, "#f5c45c", "food")
 
     def handle_key(event):
-        nonlocal next_direction
+        nonlocal move_timer
         if not game_screen.winfo_ismapped():
             return
 
@@ -103,12 +105,21 @@ def create_game_screen(app, show_menu):
             return "break"
 
         requested = DIRECTIONS.get(key)
-        if move_timer is None or requested is None:
+        if move_timer is None or requested is None or len(pending_directions) >= 2:
             return
 
-        opposite = (-direction[0], -direction[1])
-        if requested != opposite:
-            next_direction = requested
+        last_direction = pending_directions[-1] if pending_directions else direction
+        opposite = (-last_direction[0], -last_direction[1])
+        if requested == opposite:
+            return
+        if (moving or pending_directions) and requested == last_direction:
+            return
+
+        pending_directions.append(requested)
+        if not moving:
+            app.after_cancel(move_timer)
+            move_timer = None
+            move_snake()
 
     def schedule_move():
         nonlocal move_timer
@@ -119,11 +130,15 @@ def create_game_screen(app, show_menu):
         move_timer = app.after(move_interval, move_snake)
 
     def move_snake():
-        nonlocal direction, food, move_timer, points
+        nonlocal direction, food, move_timer, moving, points
         move_timer = None
-        if next_direction is not None:
+        if pending_directions:
+            direction = pending_directions.popleft()
+            moving = True
+
+        if moving:
             column, row = snake[0]
-            dx, dy = next_direction
+            dx, dy = direction
             new_column, new_row = column + dx, row + dy
             new_head = (new_column, new_row)
             if (
@@ -135,7 +150,6 @@ def create_game_screen(app, show_menu):
                 return
 
             snake.insert(0, new_head)
-            direction = next_direction
             if new_head == food:
                 points += 1
                 score.configure(text="1 ponto" if points == 1 else f"{points} pontos")
@@ -164,7 +178,7 @@ def create_game_screen(app, show_menu):
             status.configure(text="Pausado")
 
     def restart_game():
-        nonlocal direction, food, next_direction, paused, points
+        nonlocal direction, food, moving, paused, points
         if move_timer is not None:
             app.after_cancel(move_timer)
 
@@ -172,7 +186,8 @@ def create_game_screen(app, show_menu):
         food = (13, 10)
         points = 0
         direction = (1, 0)
-        next_direction = None
+        pending_directions.clear()
+        moving = False
         paused = False
         score.configure(text="0 pontos")
         status.configure(text="")
