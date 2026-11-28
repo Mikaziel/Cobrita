@@ -14,6 +14,43 @@ SPEED_INCREASE_MS = 15
 MIN_MOVE_INTERVAL_MS = 60
 WINDOW_COLOR = "#17201b"
 CHARACTERS = {"Mig": "#bf8cff", "Bibia": "#ef4656"}
+FRUITS = {
+    "Maçã": (
+        ".....t....",
+        ".....tll..",
+        "..ggg.ggg.",
+        ".gGGGGGGg.",
+        ".gGhGGGGg.",
+        ".gGhGGGGg.",
+        ".gGGGGGGg.",
+        "..gGGGGg..",
+        "...gggg...",
+        "..........",
+    ),
+    "Morango": (
+        "...l.l....",
+        "..llllll..",
+        ".lrrrrrrl.",
+        ".rHrYrrrR.",
+        ".rrYrrYrR.",
+        "..rrYrrR..",
+        "..rYrrYR..",
+        "...rrrR...",
+        "....rR....",
+        "..........",
+    ),
+}
+FRUIT_COLORS = {
+    "t": "#bc8855",
+    "l": "#4a9c58",
+    "g": "#3e8d35",
+    "G": "#8dd35b",
+    "h": "#d8f59a",
+    "H": "#ffbdc1",
+    "r": "#f25569",
+    "R": "#b52d46",
+    "Y": "#ffe39c",
+}
 DIRECTIONS = {
     "up": (0, -1),
     "w": (0, -1),
@@ -38,6 +75,23 @@ def draw_cell(board, column, row, color, tag):
         outline="",
         tags=tag,
     )
+
+
+def draw_fruit(canvas, x, y, fruit, size=CELL_SIZE):
+    pixels = FRUITS[fruit]
+    pixel_size = size / len(pixels)
+    for row, line in enumerate(pixels):
+        for column, pixel in enumerate(line):
+            if pixel != ".":
+                canvas.create_rectangle(
+                    x + column * pixel_size,
+                    y + row * pixel_size,
+                    x + (column + 1) * pixel_size,
+                    y + (row + 1) * pixel_size,
+                    fill=FRUIT_COLORS[pixel],
+                    outline="",
+                    tags="food",
+                )
 
 
 def choose_food_position(snake):
@@ -79,6 +133,7 @@ def create_game_screen(app, show_menu):
     move_timer = None
     paused = False
     snake_color: str
+    food_kind: str
 
     def draw_snake():
         board.delete("snake")
@@ -89,7 +144,7 @@ def create_game_screen(app, show_menu):
         board.delete("food")
         if food is not None:
             column, row = food
-            draw_cell(board, column, row, "#f5c45c", "food")
+            draw_fruit(board, column * CELL_SIZE, row * CELL_SIZE, food_kind)
 
     def handle_key(event):
         nonlocal move_timer
@@ -196,9 +251,10 @@ def create_game_screen(app, show_menu):
         board.focus_set()
         schedule_move()
 
-    def open_game(color):
-        nonlocal snake_color
+    def open_game(color, fruit):
+        nonlocal snake_color, food_kind
         snake_color = color
+        food_kind = fruit
         game_screen.pack(fill="both", expand=True)
         restart_game()
 
@@ -245,6 +301,11 @@ def main():
     selection_screen = create_menu_frame(app)
     selection_screen.grid_rowconfigure(0, weight=1)
     selection_screen.grid_rowconfigure(5, weight=1)
+
+    fruit_screen = create_menu_frame(app)
+    fruit_screen.grid_rowconfigure(0, weight=1)
+    fruit_screen.grid_rowconfigure(5, weight=1)
+    selected_color: str
     open_game = None
 
     def show_menu():
@@ -258,12 +319,22 @@ def main():
         selection_screen.pack_forget()
         show_menu()
 
-    def start_game(color):
-        nonlocal open_game
+    def show_fruit_selection(color):
+        nonlocal selected_color
+        selected_color = color
         selection_screen.pack_forget()
+        fruit_screen.pack(fill="both", expand=True)
+
+    def back_from_fruit_selection():
+        fruit_screen.pack_forget()
+        selection_screen.pack(fill="both", expand=True)
+
+    def start_game(fruit):
+        nonlocal open_game
+        fruit_screen.pack_forget()
         if open_game is None:
             open_game = create_game_screen(app, show_menu)
-        open_game(color)
+        open_game(selected_color, fruit)
 
     ctk.CTkLabel(
         menu_screen,
@@ -301,7 +372,7 @@ def main():
         ctk.CTkButton(
             selection_screen,
             text=name,
-            command=lambda color=color: start_game(color),
+            command=lambda color=color: show_fruit_selection(color),
         ).grid(row=3, column=column)
 
     ctk.CTkButton(
@@ -310,6 +381,36 @@ def main():
         command=back_from_selection,
         width=96,
     ).grid(row=4, column=0, columnspan=len(CHARACTERS), pady=(24, 0))
+
+    ctk.CTkLabel(
+        fruit_screen,
+        text="Escolha sua fruta",
+        font=ctk.CTkFont(size=26, weight="bold"),
+    ).grid(row=1, column=0, columnspan=len(FRUITS), pady=(0, 28))
+
+    for column, fruit in enumerate(FRUITS):
+        fruit_screen.grid_columnconfigure(column, weight=1)
+        preview = tk.Canvas(
+            fruit_screen,
+            width=80,
+            height=80,
+            background=WINDOW_COLOR,
+            highlightthickness=0,
+        )
+        draw_fruit(preview, 0, 0, fruit, size=80)
+        preview.grid(row=2, column=column, pady=(0, 10))
+        ctk.CTkButton(
+            fruit_screen,
+            text=fruit,
+            command=lambda fruit=fruit: start_game(fruit),
+        ).grid(row=3, column=column)
+
+    ctk.CTkButton(
+        fruit_screen,
+        text="Voltar",
+        command=back_from_fruit_selection,
+        width=96,
+    ).grid(row=4, column=0, columnspan=len(FRUITS), pady=(24, 0))
 
     show_menu()
     app.mainloop()
