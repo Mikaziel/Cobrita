@@ -1,6 +1,9 @@
+import sqlite3
 import tkinter as tk
 from collections import deque
+from contextlib import closing
 from math import hypot
+from pathlib import Path
 from random import choice
 
 import customtkinter as ctk
@@ -14,6 +17,7 @@ POINTS_PER_SPEED_INCREASE = 5
 SPEED_INCREASE_MS = 15
 MIN_MOVE_INTERVAL_MS = 60
 WINDOW_COLOR = "#17201b"
+RECORD_FILE = Path.home() / ".cobrita" / "recorde.sqlite3"
 CHARACTERS = {"Mig": "#bf8cff", "Bibia": "#ef4656"}
 FRUITS = {
     "Maçã": (
@@ -218,7 +222,33 @@ def choose_food_position(snake):
     return choice(free_cells) if free_cells else None
 
 
-def create_game_screen(app, show_menu):
+def load_record():
+    uri = f"{RECORD_FILE.as_uri()}?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.1)) as database:
+            row = database.execute("SELECT points FROM record WHERE id = 1").fetchone()
+    except sqlite3.Error:
+        return 0
+    return row[0] if row else 0
+
+
+def save_record(points):
+    RECORD_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(RECORD_FILE, timeout=0.1)) as database, database:
+        database.execute(
+            "CREATE TABLE IF NOT EXISTS record (id INTEGER PRIMARY KEY, points INTEGER NOT NULL)"
+        )
+        database.execute(
+            """
+            INSERT INTO record (id, points) VALUES (1, ?)
+            ON CONFLICT (id) DO UPDATE SET points = MAX(record.points, excluded.points)
+            """,
+            (points,),
+        )
+        return database.execute("SELECT points FROM record WHERE id = 1").fetchone()[0]
+
+
+def create_game_screen(app, show_menu, update_record):
     game_screen = ctk.CTkFrame(app, fg_color="transparent", corner_radius=0)
     score = ctk.CTkLabel(game_screen, text="0 pontos", anchor="w")
     score.pack(fill="x", padx=16, pady=(12, 8))
@@ -245,6 +275,9 @@ def create_game_screen(app, show_menu):
     moving = False
     move_timer = None
     paused = False
+    space_pressed = False
+    space_release_time = None
+    uses_x11 = app.tk.call("tk", "windowingsystem") == "x11"
     snake_color: str
     food_kind: str
 
@@ -259,7 +292,7 @@ def create_game_screen(app, show_menu):
             draw_fruit(board, column * CELL_SIZE, row * CELL_SIZE, food_kind)
 
     def handle_key(event):
-        nonlocal move_timer
+        nonlocal move_timer, space_pressed
         if not game_screen.winfo_ismapped():
             return
 
@@ -268,7 +301,9 @@ def create_game_screen(app, show_menu):
             restart_game()
             return
         if key == "space":
-            toggle_pause()
+            if not space_pressed and event.time != space_release_time:
+                toggle_pause()
+            space_pressed = True
             return "break"
 
         requested = DIRECTIONS.get(key)
@@ -287,6 +322,18 @@ def create_game_screen(app, show_menu):
             app.after_cancel(move_timer)
             move_timer = None
             move_snake()
+
+    def release_space(event):
+        nonlocal space_pressed, space_release_time
+        space_pressed = False
+        # Older Tk on X11 can report a release and press at the same time for auto-repeat.
+        space_release_time = event.time if uses_x11 else None
+
+    def clear_space_on_focus_loss(event):
+        nonlocal space_pressed, space_release_time
+        if event.widget is app:
+            space_pressed = False
+            space_release_time = None
 
     def schedule_move():
         nonlocal move_timer
@@ -320,6 +367,7 @@ def create_game_screen(app, show_menu):
             if new_head == food:
                 points += 1
                 score.configure(text="1 ponto" if points == 1 else f"{points} pontos")
+                update_record(points)
                 food = choose_food_position(snake)
                 draw_food()
             else:
@@ -384,6 +432,8 @@ def create_game_screen(app, show_menu):
         side="right", padx=(0, 8)
     )
     app.bind("<KeyPress>", handle_key)
+    app.bind("<KeyRelease-space>", release_space)
+    app.bind("<FocusOut>", clear_space_on_focus_loss, add="+")
     return open_game
 
 
@@ -408,7 +458,7 @@ def main():
     menu_screen = create_menu_frame(app)
     menu_screen.grid_columnconfigure(0, weight=1)
     menu_screen.grid_rowconfigure(0, weight=1)
-    menu_screen.grid_rowconfigure(3, weight=1)
+    menu_screen.grid_rowconfigure(4, weight=1)
 
     selection_screen = create_menu_frame(app)
     selection_screen.grid_rowconfigure(0, weight=1)
@@ -419,8 +469,20 @@ def main():
     fruit_screen.grid_rowconfigure(5, weight=1)
     selected_color: str
     open_game = None
+    record = 0
+
+    def update_record(points):
+        nonlocal record
+        if points > record:
+            try:
+                record = save_record(points)
+            except (OSError, sqlite3.Error) as error:
+                print(f"Não foi possível salvar o recorde do Cobrita: {error}")
 
     def show_menu():
+        nonlocal record
+        record = max(record, load_record())
+        record_label.configure(text=f"Recorde: {record}")
         menu_screen.pack(fill="both", expand=True)
 
     def show_selection():
@@ -445,7 +507,7 @@ def main():
         nonlocal open_game
         fruit_screen.pack_forget()
         if open_game is None:
-            open_game = create_game_screen(app, show_menu)
+            open_game = create_game_screen(app, show_menu, update_record)
         open_game(selected_color, fruit)
 
     ctk.CTkLabel(
@@ -461,6 +523,8 @@ def main():
         width=144,
         height=40,
     ).grid(row=2, column=0)
+    record_label = ctk.CTkLabel(menu_screen, text_color="#b8c7bd")
+    record_label.grid(row=3, column=0, pady=(12, 0))
 
     ctk.CTkLabel(
         selection_screen,
