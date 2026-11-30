@@ -18,9 +18,6 @@ jobs:
 
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue
-          if (Get-Command python.exe, python3.exe, py.exe -ErrorAction SilentlyContinue) {
-            throw 'Um Python externo ainda está disponível no PATH.'
-          }
 
           try {
             Start-Process -FilePath $exe -WorkingDirectory $env:RUNNER_TEMP
@@ -35,11 +32,15 @@ jobs:
             if (-not $janela) {
               throw 'A janela Cobrita não apareceu ou não respondeu em 30 segundos.'
             }
-            $python = $janela.Modules | Where-Object {
-              $_.FileName -match '\\_MEI[^\\]+\\python\d+\.dll$'
+            $python = @($janela.Modules | Where-Object { $_.ModuleName -match '^python\d+\.dll$' })
+            if ($python.Count -eq 0) {
+              throw 'O processo do Cobrita não carregou nenhuma DLL do Python.'
             }
-            if (-not $python) {
-              throw 'O processo não carregou o Python empacotado.'
+            foreach ($dll in $python) {
+              if ($dll.FileName -notmatch '\\_MEI[^\\]+\\python\d+\.dll$') {
+                throw "O Cobrita carregou uma DLL externa do Python: $($dll.FileName)"
+              }
+              Write-Host "Python empacotado carregado de $($dll.FileName)"
             }
             Write-Host 'Cobrita abriu e respondeu usando o Python empacotado.'
           } finally {
