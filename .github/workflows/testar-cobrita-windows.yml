@@ -1,0 +1,48 @@
+name: Testar Cobrita.exe
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  testar-release:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Baixar e abrir o executável da release
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'Cobrita.exe'
+          Invoke-WebRequest 'https://github.com/Mikaziel/Cobrita/releases/download/v1.0.0/Cobrita.exe' -OutFile $exe
+
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue
+          if (Get-Command python.exe, python3.exe, py.exe -ErrorAction SilentlyContinue) {
+            throw 'Um Python externo ainda está disponível no PATH.'
+          }
+
+          try {
+            Start-Process -FilePath $exe -WorkingDirectory $env:RUNNER_TEMP
+            $limite = (Get-Date).AddSeconds(30)
+            do {
+              Start-Sleep -Seconds 1
+              $janela = Get-Process -Name Cobrita -ErrorAction SilentlyContinue |
+                Where-Object { $_.MainWindowTitle -eq 'Cobrita' -and $_.Responding } |
+                Select-Object -First 1
+            } until ($janela -or (Get-Date) -ge $limite)
+
+            if (-not $janela) {
+              throw 'A janela Cobrita não apareceu ou não respondeu em 30 segundos.'
+            }
+            $python = $janela.Modules | Where-Object {
+              $_.FileName -match '\\_MEI[^\\]+\\python\d+\.dll$'
+            }
+            if (-not $python) {
+              throw 'O processo não carregou o Python empacotado.'
+            }
+            Write-Host 'Cobrita abriu e respondeu usando o Python empacotado.'
+          } finally {
+            Get-Process -Name Cobrita -ErrorAction SilentlyContinue |
+              Stop-Process -Force -ErrorAction SilentlyContinue
+          }
