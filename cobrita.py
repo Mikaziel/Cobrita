@@ -56,6 +56,14 @@ FRUIT_COLORS = {
     "R": "#b52d46",
     "Y": "#ffe39c",
 }
+FRUIT_BURST_COLORS = {
+    "Maçã": (FRUIT_COLORS["G"], FRUIT_COLORS["h"]),
+    "Morango": (FRUIT_COLORS["r"], FRUIT_COLORS["H"]),
+}
+PARTICLE_DIRECTIONS = (
+    (1, 0), (0.7, 0.7), (0, 1), (-0.7, 0.7),
+    (-1, 0), (-0.7, -0.7), (0, -1), (0.7, -0.7),
+)
 DIRECTIONS = {
     "up": (0, -1),
     "w": (0, -1),
@@ -238,14 +246,16 @@ def save_record(points):
         database.execute(
             "CREATE TABLE IF NOT EXISTS record (id INTEGER PRIMARY KEY, points INTEGER NOT NULL)"
         )
-        database.execute(
+        updated = database.execute(
             """
             INSERT INTO record (id, points) VALUES (1, ?)
-            ON CONFLICT (id) DO UPDATE SET points = MAX(record.points, excluded.points)
+            ON CONFLICT (id) DO UPDATE SET points = excluded.points
+            WHERE excluded.points > record.points
             """,
             (points,),
         )
-        return database.execute("SELECT points FROM record WHERE id = 1").fetchone()[0]
+        record = database.execute("SELECT points FROM record WHERE id = 1").fetchone()[0]
+        return record, updated.rowcount > 0
 
 
 def create_game_screen(app, show_menu, update_record):
@@ -274,6 +284,8 @@ def create_game_screen(app, show_menu, update_record):
     pending_directions = deque()
     moving = False
     move_timer = None
+    fruit_burst_timer = None
+    new_record = False
     paused = False
     space_pressed = False
     space_release_time = None
@@ -290,6 +302,56 @@ def create_game_screen(app, show_menu, update_record):
         if food is not None:
             column, row = food
             draw_fruit(board, column * CELL_SIZE, row * CELL_SIZE, food_kind)
+
+    def clear_fruit_burst():
+        nonlocal fruit_burst_timer
+        if fruit_burst_timer is not None:
+            app.after_cancel(fruit_burst_timer)
+            fruit_burst_timer = None
+        board.delete("fruit_burst")
+
+    def draw_fruit_burst(position, frame=0):
+        nonlocal fruit_burst_timer
+        fruit_burst_timer = None
+        board.delete("fruit_burst")
+        if frame == 6:
+            return
+
+        column, row = position
+        center_x = (column + 0.5) * CELL_SIZE
+        center_y = (row + 0.5) * CELL_SIZE
+        distance = 7 + frame * 2.5
+        radius = 2 - frame * 0.25
+        colors = FRUIT_BURST_COLORS[food_kind]
+        for index, (dx, dy) in enumerate(PARTICLE_DIRECTIONS):
+            x = center_x + dx * distance
+            y = center_y + dy * distance
+            board.create_rectangle(
+                x - radius, y - radius, x + radius, y + radius,
+                fill=colors[index % len(colors)], outline="", tags="fruit_burst",
+            )
+        fruit_burst_timer = app.after(30, draw_fruit_burst, position, frame + 1)
+
+    def show_result(title):
+        clear_fruit_burst()
+        center = BOARD_SIZE / 2
+        board.create_rectangle(
+            center - 155, center - 72, center + 155, center + 72,
+            fill=WINDOW_COLOR, outline="#4b755c", width=2, tags="result",
+        )
+        board.create_text(
+            center, center - 35, text=title, font=("TkDefaultFont", 23, "bold"),
+            fill="#f7fbff", tags="result",
+        )
+        board.create_text(
+            center, center + 4, text=f"Pontuação final: {points}",
+            font=("TkDefaultFont", 15), fill="#f7fbff", tags="result",
+        )
+        if new_record:
+            board.create_text(
+                center, center + 38, text="Novo recorde!",
+                font=("TkDefaultFont", 15, "bold"), fill="#73d79a", tags="result",
+            )
 
     def handle_key(event):
         nonlocal move_timer, space_pressed
@@ -344,7 +406,7 @@ def create_game_screen(app, show_menu, update_record):
         move_timer = app.after(move_interval, move_snake)
 
     def move_snake():
-        nonlocal direction, food, move_timer, moving, points
+        nonlocal direction, food, move_timer, moving, new_record, points
         move_timer = None
         if pending_directions:
             direction = pending_directions.popleft()
@@ -360,22 +422,26 @@ def create_game_screen(app, show_menu, update_record):
                 or not 0 <= new_row < BOARD_CELLS
                 or new_head in snake[:-1]
             ):
-                status.configure(text="Fim de jogo")
+                show_result("Fim de jogo")
                 return
 
             snake.insert(0, new_head)
-            if new_head == food:
+            ate_fruit = new_head == food
+            if ate_fruit:
                 points += 1
                 score.configure(text="1 ponto" if points == 1 else f"{points} pontos")
-                update_record(points)
+                new_record = update_record(points) or new_record
                 food = choose_food_position(snake)
                 draw_food()
             else:
                 snake.pop()
             draw_snake()
+            if ate_fruit and food is not None:
+                clear_fruit_burst()
+                draw_fruit_burst(new_head)
 
         if food is None:
-            status.configure(text="Tabuleiro completo")
+            show_result("Tabuleiro completo")
             return
 
         schedule_move()
@@ -390,22 +456,26 @@ def create_game_screen(app, show_menu, update_record):
             app.after_cancel(move_timer)
             move_timer = None
             paused = True
+            clear_fruit_burst()
             status.configure(text="Pausado")
 
     def restart_game():
-        nonlocal direction, food, moving, paused, points
+        nonlocal direction, food, moving, new_record, paused, points
         if move_timer is not None:
             app.after_cancel(move_timer)
 
         snake[:] = [(9, 10), (8, 10), (7, 10)]
         food = (13, 10)
         points = 0
+        new_record = False
         direction = (1, 0)
         pending_directions.clear()
         moving = False
         paused = False
         score.configure(text="0 pontos")
         status.configure(text="")
+        clear_fruit_burst()
+        board.delete("result")
         draw_food()
         draw_snake()
         board.focus_set()
@@ -424,6 +494,7 @@ def create_game_screen(app, show_menu, update_record):
             app.after_cancel(move_timer)
             move_timer = None
         paused = False
+        clear_fruit_burst()
         game_screen.pack_forget()
         show_menu()
 
@@ -473,11 +544,14 @@ def main():
 
     def update_record(points):
         nonlocal record
-        if points > record:
-            try:
-                record = save_record(points)
-            except (OSError, sqlite3.Error) as error:
-                print(f"Não foi possível salvar o recorde do Cobrita: {error}")
+        if points <= record:
+            return False
+        try:
+            record, is_new_record = save_record(points)
+        except (OSError, sqlite3.Error) as error:
+            print(f"Não foi possível salvar o recorde do Cobrita: {error}")
+            return False
+        return is_new_record
 
     def show_menu():
         nonlocal record
