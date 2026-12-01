@@ -12,6 +12,12 @@ Você pode jogar no **Windows de 64 bits (x64)** sem instalar Python. O `Cobrita
 2. Na pasta **Downloads**, dê dois cliques em `Cobrita.exe` para abrir o jogo.
 3. Clique em **Play**, escolha a cobrinha e a fruta, e use as **setas** ou **WASD** para jogar.
 
+## Jogar no macOS
+
+No Finder, abra a pasta do Cobrita e dê dois cliques em `Jogar_Cobrita.command`. O atalho abre o Terminal e inicia o jogo.
+
+Para usar o atalho, o comando `lpoogui` precisa estar configurado no Zsh e apontar para um Python com Tkinter e CustomTkinter disponíveis.
+
 ## Como executar pelo código-fonte
 
 Use um Python com Tkinter disponível. O jogo foi testado no macOS com Python 3.14 e Tk 9. Você pode conferir o Tkinter com `python3 -m tkinter`, que abre uma janela de demonstração.
