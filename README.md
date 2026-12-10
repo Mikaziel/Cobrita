@@ -1,6 +1,6 @@
 # Cobrita
 
-Cobrita é um jogo da cobrinha para desktop feito em Python com CustomTkinter. Clique em **Play**, escolha **Mig** ou **Bibia** e selecione **Maçã** ou **Morango** para começar.
+Cobrita é um jogo da cobrinha para desktop feito em Python com CustomTkinter. Escolha **Solo** para jogar com Mig ou Bibia, ou **Dupla** para as duas somarem 20 frutas no mesmo teclado.
 
 A cobrita cresce e ganha um ponto a cada fruta. A velocidade aumenta a cada 5 pontos, até o intervalo mínimo de 60 ms entre movimentos. A partida termina ao bater na borda ou no próprio corpo. O recorde aparece na tela inicial e fica salvo entre sessões em `~/.cobrita/recorde.sqlite3`.
 
@@ -8,9 +8,9 @@ A cobrita cresce e ganha um ponto a cada fruta. A velocidade aumenta a cada 5 po
 
 Você pode jogar no **Windows de 64 bits (x64)** sem instalar Python. O `Cobrita.exe` já inclui tudo o que o jogo precisa.
 
-1. Baixe o executável da versão **v1.0.0**. [Baixar Cobrita.exe](https://github.com/Mikaziel/Cobrita/releases/download/v1.0.0/Cobrita.exe)
+1. Na página de [releases do Cobrita](https://github.com/Mikaziel/Cobrita/releases), procure uma versão com o arquivo `Cobrita.exe` em **Assets** e baixe-o.
 2. Na pasta **Downloads**, dê dois cliques em `Cobrita.exe` para abrir o jogo.
-3. Clique em **Play**, escolha a cobrinha e a fruta, e use as **setas** ou **WASD** para jogar.
+3. No Solo, use as **setas** ou **WASD**. Na Dupla, Mig usa **WASD** e Bibia usa as **setas**.
 
 ## Jogar no macOS
 

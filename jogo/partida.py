@@ -143,7 +143,14 @@ def create_game_screen(app, show_menu, update_record):
             text=f"Frutas: {points}/{DUO_GOAL}" if duo_mode else f"Pontuação final: {points}",
             font=("TkDefaultFont", 15), fill="#f7fbff", tags="result",
         )
-        if new_record:
+        if duo_mode:
+            mig, bibia = worms
+            board.create_text(
+                center_x, center_y + 34,
+                text=f"Mig: {mig.fruits_eaten}    ·    Bibia: {bibia.fruits_eaten}",
+                font=("TkDefaultFont", 12), fill="#cbd6d0", tags="result",
+            )
+        elif new_record:
             board.create_text(
                 center_x, center_y + 38, text="Novo recorde!",
                 font=("TkDefaultFont", 15, "bold"), fill="#73d79a", tags="result",
