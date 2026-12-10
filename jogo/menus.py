@@ -24,7 +24,7 @@ def show_main_menu(app, create_game_screen):
     menu_screen = create_menu_frame(app)
     menu_screen.grid_columnconfigure(0, weight=1)
     menu_screen.grid_rowconfigure(0, weight=1)
-    menu_screen.grid_rowconfigure(4, weight=1)
+    menu_screen.grid_rowconfigure(5, weight=1)
 
     selection_screen = create_menu_frame(app)
     selection_screen.grid_rowconfigure(0, weight=1)
@@ -34,6 +34,7 @@ def show_main_menu(app, create_game_screen):
     fruit_screen.grid_rowconfigure(0, weight=1)
     fruit_screen.grid_rowconfigure(5, weight=1)
     selected_color: str
+    duo_mode = False
     open_game = None
     record = 0
 
@@ -51,7 +52,7 @@ def show_main_menu(app, create_game_screen):
     def show_menu():
         nonlocal record
         record = max(record, load_record())
-        record_label.configure(text=f"Recorde: {record}")
+        record_label.configure(text=f"Recorde Solo: {record}")
         menu_screen.pack(fill="both", expand=True)
 
     def show_selection():
@@ -62,22 +63,27 @@ def show_main_menu(app, create_game_screen):
         selection_screen.pack_forget()
         show_menu()
 
-    def show_fruit_selection(color):
-        nonlocal selected_color
+    def show_fruit_selection(color, *, duo=False):
+        nonlocal selected_color, duo_mode
         selected_color = color
-        selection_screen.pack_forget()
+        duo_mode = duo
+        previous_screen = menu_screen if duo else selection_screen
+        previous_screen.pack_forget()
         fruit_screen.pack(fill="both", expand=True)
 
     def back_from_fruit_selection():
         fruit_screen.pack_forget()
-        selection_screen.pack(fill="both", expand=True)
+        if duo_mode:
+            show_menu()
+        else:
+            selection_screen.pack(fill="both", expand=True)
 
     def start_game(fruit):
         nonlocal open_game
         fruit_screen.pack_forget()
         if open_game is None:
             open_game = create_game_screen(app, show_menu, update_record)
-        open_game(selected_color, fruit)
+        open_game(selected_color, fruit, duo=duo_mode)
 
     ctk.CTkLabel(
         menu_screen,
@@ -87,13 +93,20 @@ def show_main_menu(app, create_game_screen):
     ).grid(row=1, column=0, pady=(0, 20))
     ctk.CTkButton(
         menu_screen,
-        text="Play",
+        text="Solo",
         command=show_selection,
         width=144,
         height=40,
     ).grid(row=2, column=0)
+    ctk.CTkButton(
+        menu_screen,
+        text="Dupla",
+        command=lambda: show_fruit_selection(CHARACTERS["Mig"], duo=True),
+        width=144,
+        height=40,
+    ).grid(row=3, column=0, pady=(8, 0))
     record_label = ctk.CTkLabel(menu_screen, text_color="#b8c7bd")
-    record_label.grid(row=3, column=0, pady=(12, 0))
+    record_label.grid(row=4, column=0, pady=(12, 0))
 
     ctk.CTkLabel(
         selection_screen,

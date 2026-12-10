@@ -1,6 +1,4 @@
 import tkinter as tk
-from collections import deque
-from random import choice
 
 import customtkinter as ctk
 
@@ -9,30 +7,25 @@ from .configuracao import (
     BOARD_SIZE,
     CELL_SIZE,
     DIRECTIONS,
+    DUO_COLUMNS,
+    DUO_GOAL,
     MIN_MOVE_INTERVAL_MS,
     MOVE_INTERVAL_MS,
     POINTS_PER_SPEED_INCREASE,
     SPEED_INCREASE_MS,
     WINDOW_COLOR,
 )
-from .desenhos import FRUIT_BURST_COLORS, PARTICLE_DIRECTIONS, draw_fruit, draw_worm
-
-
-def choose_food_position(snake):
-    occupied = set(snake)
-    free_cells = [
-        (column, row)
-        for row in range(BOARD_CELLS)
-        for column in range(BOARD_CELLS)
-        if (column, row) not in occupied
-    ]
-    return choice(free_cells) if free_cells else None
+from .desenhos import CHARACTERS, FRUIT_BURST_COLORS, PARTICLE_DIRECTIONS, draw_fruit, draw_worm
+from .movimento import Worm, advance, choose_food_position
 
 
 def create_game_screen(app, show_menu, update_record):
     game_screen = ctk.CTkFrame(app, fg_color="transparent", corner_radius=0)
-    score = ctk.CTkLabel(game_screen, text="0 pontos", anchor="w")
-    score.pack(fill="x", padx=16, pady=(12, 8))
+    header = ctk.CTkFrame(game_screen, fg_color="transparent")
+    header.pack(fill="x", padx=16, pady=(12, 8))
+    score = ctk.CTkLabel(header, text="0 pontos", anchor="w")
+    score.pack(side="left")
+    player_scores = ctk.CTkLabel(header, text="")
 
     board = tk.Canvas(
         game_screen,
@@ -48,12 +41,13 @@ def create_game_screen(app, show_menu, update_record):
     status = ctk.CTkLabel(footer, text="", anchor="w")
     status.pack(side="left")
 
-    snake = []
+    worms = []
+    colors = ()
+    duo_mode = False
+    columns = BOARD_CELLS
     food = None
-    points = 0
-    direction = (1, 0)
-    pending_directions = deque()
     moving = False
+    finished = False
     move_timer = None
     fruit_burst_timer = None
     new_record = False
@@ -61,12 +55,38 @@ def create_game_screen(app, show_menu, update_record):
     space_pressed = False
     space_release_time = None
     uses_x11 = app.tk.call("tk", "windowingsystem") == "x11"
-    snake_color: str
     food_kind: str
 
-    def draw_snake():
+    def draw_snakes():
         board.delete("snake")
-        draw_worm(board, snake, direction, snake_color, "snake")
+        for worm, color in zip(worms, colors):
+            draw_worm(board, worm.body, worm.direction, color, "snake")
+
+    def total_points():
+        return sum(worm.fruits_eaten for worm in worms)
+
+    def update_score():
+        points = total_points()
+        if duo_mode:
+            mig, bibia = worms
+            player_scores.configure(text=f"Mig: {mig.fruits_eaten} · WASD     Bibia: {bibia.fruits_eaten} · Setas")
+            text = f"Frutas: {points}/{DUO_GOAL}"
+        else:
+            text = "1 ponto" if points == 1 else f"{points} pontos"
+        score.configure(text=text)
+
+    def update_status():
+        text = ""
+        if paused:
+            text = "Pausado"
+        elif duo_mode and not moving and not finished:
+            if worms[0].pending:
+                text = "Aguardando Bibia (setas)"
+            elif worms[1].pending:
+                text = "Aguardando Mig (WASD)"
+            else:
+                text = "Cada jogador escolhe uma direção"
+        status.configure(text=text)
 
     def draw_food():
         board.delete("food")
@@ -104,28 +124,33 @@ def create_game_screen(app, show_menu, update_record):
         fruit_burst_timer = app.after(30, draw_fruit_burst, position, frame + 1)
 
     def show_result(title):
+        nonlocal finished
+        finished = True
+        points = total_points()
         clear_fruit_burst()
-        center = BOARD_SIZE / 2
+        center_x = columns * CELL_SIZE / 2
+        center_y = BOARD_SIZE / 2
         board.create_rectangle(
-            center - 155, center - 72, center + 155, center + 72,
+            center_x - 155, center_y - 72, center_x + 155, center_y + 72,
             fill=WINDOW_COLOR, outline="#4b755c", width=2, tags="result",
         )
         board.create_text(
-            center, center - 35, text=title, font=("TkDefaultFont", 23, "bold"),
+            center_x, center_y - 35, text=title, font=("TkDefaultFont", 23, "bold"),
             fill="#f7fbff", tags="result",
         )
         board.create_text(
-            center, center + 4, text=f"Pontuação final: {points}",
+            center_x, center_y + 4,
+            text=f"Frutas: {points}/{DUO_GOAL}" if duo_mode else f"Pontuação final: {points}",
             font=("TkDefaultFont", 15), fill="#f7fbff", tags="result",
         )
         if new_record:
             board.create_text(
-                center, center + 38, text="Novo recorde!",
+                center_x, center_y + 38, text="Novo recorde!",
                 font=("TkDefaultFont", 15, "bold"), fill="#73d79a", tags="result",
             )
 
     def handle_key(event):
-        nonlocal move_timer, space_pressed
+        nonlocal moving, space_pressed
         if not game_screen.winfo_ismapped():
             return
 
@@ -139,22 +164,16 @@ def create_game_screen(app, show_menu, update_record):
             space_pressed = True
             return "break"
 
-        requested = DIRECTIONS.get(key)
-        if move_timer is None or requested is None or len(pending_directions) >= 2:
+        if paused or finished or key not in DIRECTIONS:
             return
-
-        last_direction = pending_directions[-1] if pending_directions else direction
-        opposite = (-last_direction[0], -last_direction[1])
-        if requested == opposite:
+        worm = worms[1] if duo_mode and key in ("up", "down", "left", "right") else worms[0]
+        if not worm.queue_direction(DIRECTIONS[key], moving):
             return
-        if (moving or pending_directions) and requested == last_direction:
-            return
-
-        pending_directions.append(requested)
         if not moving:
-            app.after_cancel(move_timer)
-            move_timer = None
-            move_snake()
+            moving = all(player.pending for player in worms)
+            update_status()
+            if moving:
+                move_snakes()
 
     def release_space(event):
         nonlocal space_pressed, space_release_time
@@ -170,101 +189,93 @@ def create_game_screen(app, show_menu, update_record):
 
     def schedule_move():
         nonlocal move_timer
-        speed_level = points // POINTS_PER_SPEED_INCREASE
+        speed_level = total_points() // POINTS_PER_SPEED_INCREASE
         move_interval = max(
             MIN_MOVE_INTERVAL_MS, MOVE_INTERVAL_MS - speed_level * SPEED_INCREASE_MS
         )
-        move_timer = app.after(move_interval, move_snake)
+        move_timer = app.after(move_interval, move_snakes)
 
-    def move_snake():
-        nonlocal direction, food, move_timer, moving, new_record, points
+    def move_snakes():
+        nonlocal food, move_timer, new_record
         move_timer = None
-        if pending_directions:
-            direction = pending_directions.popleft()
-            moving = True
-
-        if moving:
-            column, row = snake[0]
-            dx, dy = direction
-            new_column, new_row = column + dx, row + dy
-            new_head = (new_column, new_row)
-            if (
-                not 0 <= new_column < BOARD_CELLS
-                or not 0 <= new_row < BOARD_CELLS
-                or new_head in snake[:-1]
-            ):
-                show_result("Fim de jogo")
-                return
-
-            snake.insert(0, new_head)
-            ate_fruit = new_head == food
-            if ate_fruit:
-                points += 1
-                score.configure(text="1 ponto" if points == 1 else f"{points} pontos")
-                new_record = update_record(points) or new_record
-                food = choose_food_position(snake)
-                draw_food()
-            else:
-                snake.pop()
-            draw_snake()
-            if ate_fruit and food is not None:
-                clear_fruit_burst()
-                draw_fruit_burst(new_head)
-
-        if food is None:
-            show_result("Tabuleiro completo")
+        if not advance(worms, food, columns, BOARD_CELLS):
+            show_result("Fim de jogo")
             return
+
+        draw_snakes()
+        if any(worm.body[0] == food for worm in worms):
+            eaten = food
+            points = total_points()
+            update_score()
+            if not duo_mode:
+                new_record = update_record(points) or new_record
+            won_duo = duo_mode and points == DUO_GOAL
+            food = None if won_duo else choose_food_position(worms, columns, BOARD_CELLS)
+            draw_food()
+            if food is None:
+                show_result("Vitória da dupla!" if won_duo else "Tabuleiro completo")
+                return
+            clear_fruit_burst()
+            draw_fruit_burst(eaten)
 
         schedule_move()
 
-    def toggle_pause():
-        nonlocal move_timer, paused
-        if paused:
-            paused = False
-            status.configure(text="")
-            schedule_move()
-        elif move_timer is not None:
-            app.after_cancel(move_timer)
-            move_timer = None
-            paused = True
-            clear_fruit_burst()
-            status.configure(text="Pausado")
-
-    def restart_game():
-        nonlocal direction, food, moving, new_record, paused, points
+    def stop_timer():
+        nonlocal move_timer
         if move_timer is not None:
             app.after_cancel(move_timer)
+            move_timer = None
 
-        snake[:] = [(9, 10), (8, 10), (7, 10)]
-        food = (13, 10)
-        points = 0
+    def toggle_pause():
+        nonlocal paused
+        if finished:
+            return
+        paused = not paused
+        if paused:
+            stop_timer()
+            clear_fruit_burst()
+        elif moving:
+            schedule_move()
+        update_status()
+
+    def restart_game():
+        nonlocal food, moving, finished, new_record, paused
+        stop_timer()
+        if duo_mode:
+            worms[:] = [
+                Worm([(6, 10), (5, 10), (4, 10)], (1, 0)),
+                Worm([(21, 10), (22, 10), (23, 10)], (-1, 0)),
+            ]
+            food = choose_food_position(worms, columns, BOARD_CELLS)
+        else:
+            worms[:] = [Worm([(9, 10), (8, 10), (7, 10)], (1, 0))]
+            food = (13, 10)
         new_record = False
-        direction = (1, 0)
-        pending_directions.clear()
-        moving = False
-        paused = False
-        score.configure(text="0 pontos")
-        status.configure(text="")
+        moving = finished = paused = False
+        update_score()
+        update_status()
         clear_fruit_burst()
         board.delete("result")
         draw_food()
-        draw_snake()
+        draw_snakes()
         board.focus_set()
-        schedule_move()
 
-    def open_game(color, fruit):
-        nonlocal snake_color, food_kind
-        snake_color = color
+    def open_game(color, fruit, *, duo=False):
+        nonlocal colors, columns, duo_mode, food_kind
+        duo_mode = duo
+        colors = (CHARACTERS["Mig"], CHARACTERS["Bibia"]) if duo else (color,)
+        columns = DUO_COLUMNS if duo else BOARD_CELLS
+        board.configure(width=columns * CELL_SIZE)
+        if duo:
+            player_scores.pack(side="right")
+        else:
+            player_scores.pack_forget()
         food_kind = fruit
         game_screen.pack(fill="both", expand=True)
         restart_game()
 
     def go_back():
-        nonlocal move_timer, paused
-        if move_timer is not None:
-            app.after_cancel(move_timer)
-            move_timer = None
-        paused = False
+        stop_timer()
         clear_fruit_burst()
         game_screen.pack_forget()
         show_menu()
