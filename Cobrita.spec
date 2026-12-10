@@ -47,5 +47,5 @@ app = BUNDLE(
     name='Cobrita.app',
     icon=None,
     bundle_identifier='io.github.mikaziel.cobrita',
-    version='1.0.0',
+    version='1.1.0',
 )

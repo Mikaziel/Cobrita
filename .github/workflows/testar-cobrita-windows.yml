@@ -2,19 +2,32 @@ name: Testar Cobrita.exe
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da versão do Cobrita
+        required: true
+        type: string
+        default: v1.1.0
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   testar-release:
     runs-on: windows-2025
     timeout-minutes: 5
     steps:
-      - name: Baixar e abrir o executável da release
+      - name: Baixar o executável da release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "Cobrita.exe" --dir "$env:RUNNER_TEMP"
+
+      - name: Abrir o executável e verificar o Python empacotado
         shell: pwsh
         run: |
           $exe = Join-Path $env:RUNNER_TEMP 'Cobrita.exe'
-          Invoke-WebRequest 'https://github.com/Mikaziel/Cobrita/releases/download/v1.0.0/Cobrita.exe' -OutFile $exe
 
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue

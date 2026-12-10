@@ -2,6 +2,12 @@ name: Cobrita para Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da versão do Cobrita
+        required: true
+        type: string
+        default: v1.1.0
 
 permissions:
   contents: read
@@ -10,10 +16,10 @@ jobs:
   build:
     runs-on: windows-2025
     steps:
-      - name: Baixar o código da v1.0.0
+      - name: Baixar o código da tag selecionada
         uses: actions/checkout@v7
         with:
-          ref: refs/tags/v1.0.0
+          ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
 
       - name: Preparar Python
@@ -31,6 +37,6 @@ jobs:
       - name: Disponibilizar executável
         uses: actions/upload-artifact@v7
         with:
-          name: Cobrita-v1.0.0-windows-x64
+          name: Cobrita-${{ inputs.tag }}-windows-x64
           path: dist/Cobrita.exe
           if-no-files-found: error
