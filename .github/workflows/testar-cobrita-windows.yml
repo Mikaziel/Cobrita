@@ -8,27 +8,39 @@ on:
         required: true
         type: string
         default: v1.1.0
+      build_run:
+        description: ID do build Windows para testar o artefato antes da publicação (opcional)
+        required: false
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   testar-release:
     runs-on: windows-2025
     timeout-minutes: 5
     steps:
-      - name: Baixar o executável da release
+      - name: Baixar o executável para teste
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
-        run: gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "Cobrita.exe" --dir "$env:RUNNER_TEMP"
+          BUILD_RUN: ${{ inputs.build_run }}
+        run: |
+          if ($env:BUILD_RUN) {
+            gh run download "$env:BUILD_RUN" --repo "$env:GITHUB_REPOSITORY" --name "Cobrita-$env:RELEASE_TAG-windows-x64" --dir "$env:RUNNER_TEMP"
+          } else {
+            gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "Cobrita.exe" --dir "$env:RUNNER_TEMP"
+          }
 
       - name: Abrir o executável e verificar o Python empacotado
         shell: pwsh
         run: |
           $exe = Join-Path $env:RUNNER_TEMP 'Cobrita.exe'
 
+          Write-Host "SHA256: $((Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash)"
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue
 
