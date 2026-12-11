@@ -8,11 +8,18 @@ A cobrita cresce e ganha um ponto a cada fruta. A velocidade aumenta a cada 5 po
 
 Você pode jogar no **Windows de 64 bits (x64)** sem instalar Python. O `Cobrita.exe` já inclui tudo o que o jogo precisa.
 
-1. Na página de [releases do Cobrita](https://github.com/Mikaziel/Cobrita/releases), procure uma versão com o arquivo `Cobrita.exe` em **Assets** e baixe-o.
+1. [Baixe o Cobrita.exe v1.1.0 para Windows x64](https://github.com/Mikaziel/Cobrita/releases/download/v1.1.0/Cobrita.exe).
 2. Na pasta **Downloads**, dê dois cliques em `Cobrita.exe` para abrir o jogo.
 3. No Solo, use as **setas** ou **WASD**. Na Dupla, Mig usa **WASD** e Bibia usa as **setas**.
 
 ## Jogar no macOS
+
+O app para **Mac com Apple Silicon (M1 ou posterior) e macOS 26 ou mais recente** já inclui o Python.
+
+1. [Baixe o Cobrita v1.1.0 para Mac (.zip)](https://github.com/Mikaziel/Cobrita/releases/download/v1.1.0/Cobrita-v1.1.0-macOS-arm64.zip).
+2. No Finder, descompacte o ZIP e dê dois cliques em `Cobrita.app` para jogar.
+
+### Atalho para quem joga pelo código-fonte
 
 No Finder, abra a pasta do Cobrita e dê dois cliques em `Jogar_Cobrita.command`. O atalho abre o Terminal e inicia o jogo.
 
